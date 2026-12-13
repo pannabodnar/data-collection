@@ -1,0 +1,537 @@
+---
+title: "Homework Assignment 1: Data Collection Exercise"
+subtitle: "Public Economics"
+author: "Panna Bodnár"
+date: "12 December 2026"
+format:
+  html:
+    toc: true
+    number-sections: true
+    theme: cosmo
+    code-fold: false
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+# Introduction
+
+## Topics covered in the assignment
+
+The assignment requires the collection and visualisation of the following five indicators for Portugal:
+
+1. **Military expenditure:** as a percentage of GDP, over time.
+2. **Consumption taxes:** as a percentage of total tax revenue, over time.
+3. **General government deficit:** total, as a percentage of GDP, over time.
+4. **Public health expenditure:** at current prices, over time.
+5. **Public expenditure on old-age and survivors cash benefits:** as a percentage of GDP, over time.
+
+## Data and approach
+
+The data are obtained primarily from Eurostat; the OECD Social Expenditure Database is used for old-age and survivors cash benefits. The graphs describe developments over time and compare Portugal with selected European countries where appropriate.
+
+# Military expenditure
+
+The first graph presents Defence and Military defence measures. The second graph examines the reported subcategories of Defence, while the third compares Portugal's total Defence expenditure with that of selected EU countries.
+
+The 2024 observations are provisional. 
+
+## Preparing the data
+
+The following code loads the required packages, imports the Eurostat CSV file and selects the observations used in the analysis.
+
+```{r}
+library(readr)
+library(dplyr)
+library(ggplot2)
+library(scales)
+
+military_raw <- read_csv("data/military.csv", show_col_types = FALSE)
+
+defence_data <- military_raw %>%
+  filter(
+    freq == "A",
+    unit == "PC_GDP",
+    sector == "S13",
+    na_item == "TE"
+  ) %>%
+  mutate(
+    year = as.integer(TIME_PERIOD),
+    value = OBS_VALUE
+  )
+
+# Check the years and countries included in the selected data.
+defence_data %>%
+  summarise(
+    first_year = min(year, na.rm = TRUE),
+    last_year = max(year, na.rm = TRUE),
+    number_of_countries = n_distinct(geo)
+  )
+```
+
+## Defence expenditure in Portugal over time
+
+The first graph shows the development of total Defence expenditure (`GF02`) and its Military defence component (`GF0201`) in Portugal. Both indicators are measured as a percentage of GDP.
+
+```{r}
+portugal_main <- defence_data %>%
+  filter(
+    geo == "PT",
+    cofog99 %in% c("GF02", "GF0201"),
+    !is.na(value)
+  ) %>%
+  mutate(
+    indicator = case_when(
+      cofog99 == "GF02" ~ "Total Defence (GF02)",
+      cofog99 == "GF0201" ~ "Military defence (GF0201)"
+    )
+  )
+
+ggplot(
+  portugal_main,
+  aes(x = year, y = value, colour = indicator, group = indicator)
+) +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 2) +
+  scale_x_continuous(breaks = 2016:2024) +
+  scale_y_continuous(labels = label_number(suffix = "%")) +
+  labs(
+    title = "Defence expenditure in Portugal",
+    subtitle = "Total Defence and Military defence, 2016–2024",
+    x = "Year",
+    y = "Expenditure (% of GDP)",
+    colour = "COFOG category",
+    caption = "Source: Eurostat, gov_10a_exp. General government (S13)."
+  ) +
+  theme_minimal()
+```
+
+## Composition of Defence expenditure in Portugal
+
+The COFOG Defence category is divided into five subcategories:
+
+- Military defence (`GF0201`)
+- Civil defence (`GF0202`)
+- Foreign military aid (`GF0203`)
+- R&D Defence (`GF0204`)
+- Defence not elsewhere classified (`GF0205`)
+
+The following graph compares the reported expenditure for these subcategories over time. Each series is expressed as a percentage of GDP.
+
+```{r}
+portugal_components <- defence_data %>%
+  filter(
+    geo == "PT",
+    cofog99 %in% c("GF0201", "GF0202", "GF0203", "GF0204", "GF0205")
+  ) %>%
+  mutate(
+    category = case_when(
+      cofog99 == "GF0201" ~ "Military defence",
+      cofog99 == "GF0202" ~ "Civil defence",
+      cofog99 == "GF0203" ~ "Foreign military aid",
+      cofog99 == "GF0204" ~ "R&D Defence",
+      cofog99 == "GF0205" ~ "Defence n.e.c."
+    ),
+    category = factor(
+      category,
+      levels = c(
+        "Military defence",
+        "Civil defence",
+        "Foreign military aid",
+        "R&D Defence",
+        "Defence n.e.c."
+      )
+    )
+  )
+
+ggplot(
+  portugal_components,
+  aes(x = year, y = value, colour = category, group = category)
+) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2, na.rm = TRUE) +
+  scale_x_continuous(breaks = 2016:2024) +
+  scale_y_continuous(labels = label_number(suffix = "%")) +
+  scale_colour_discrete(drop = FALSE) +
+  labs(
+    title = "Composition of Defence expenditure in Portugal",
+    subtitle = "COFOG subcategories as a percentage of GDP, 2016–2024",
+    x = "Year",
+    y = "Expenditure (% of GDP)",
+    colour = "Defence subcategory",
+    caption = "Source: Eurostat, gov_10a_exp. General government (S13)."
+  ) +
+  theme_minimal()
+```
+
+**Data availability note:** The supplied Eurostat file reports Civil defence (`GF0202`) as missing for Portugal in every year. Missing observations are not interpreted as zero. The other subcategories include values reported as `0.0`; because the data are rounded to one decimal place, these values may represent very small amounts. Consequently, this graph shows the reported subcategory values as a percentage of GDP; it does not calculate each subcategory's share of total Defence expenditure.
+
+## Comparison with selected EU countries
+
+The third graph compares total Defence expenditure (`GF02`) in Portugal with Spain, France, Germany, Poland and the EU27 aggregate.
+
+```{r}
+comparison_countries <- c(
+  "PT", "ES", "FR", "DE", "PL", "EU27_2020"
+)
+
+country_labels <- c(
+  "PT" = "Portugal",
+  "ES" = "Spain",
+  "FR" = "France",
+  "DE" = "Germany",
+  "PL" = "Poland",
+  "EU27_2020" = "EU27"
+)
+
+country_comparison <- defence_data %>%
+  filter(
+    cofog99 == "GF02",
+    geo %in% comparison_countries,
+    !is.na(value)
+  ) %>%
+  mutate(
+    country = recode(geo, !!!country_labels)
+  )
+
+ggplot(
+  country_comparison,
+  aes(x = year, y = value, colour = country, group = country)
+) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 1.8) +
+  scale_x_continuous(breaks = 2016:2024) +
+  scale_y_continuous(labels = label_number(suffix = "%")) +
+  labs(
+    title = "Defence expenditure across selected EU countries",
+    subtitle = "Total Defence (GF02) as a percentage of GDP, 2016–2024",
+    x = "Year",
+    y = "Expenditure (% of GDP)",
+    colour = "Country",
+    caption = "Source: Eurostat, gov_10a_exp. General government (S13)."
+  ) +
+  theme_minimal()
+```
+
+A higher percentage indicates a larger share of GDP spent on Defence, but it does not necessarily mean higher expenditure in absolute monetary terms.
+
+# Consumption taxes
+
+This section examines consumption taxes as a share of total tax revenue in Portugal from 1995 to 2025.
+
+In the dataset, `D21` represents taxes on products, which is used here as the measure of consumption taxes. `D2_D5_D91` represents total tax receipts.
+
+Both indicators are reported as a percentage of a common total in the downloaded Eurostat file. Therefore, the share of consumption taxes in total tax revenue is calculated as:
+
+$$
+\text{Consumption taxes (\% of total tax revenue)}
+=
+\frac{\text{Taxes on products (D21)}}{\text{Total tax receipts (D2\_D5\_D91)}} \times 100
+$$
+
+```{r}
+tax_raw <- read_csv("data/consumption_taxes.csv", show_col_types = FALSE)
+
+consumption_tax_data <- tax_raw %>%
+  filter(
+    geo == "PT",
+    sector == "S13",
+    freq == "A",
+    unit == "PC_TOT",
+    na_item %in% c("D21", "D2_D5_D91")
+  ) %>%
+  mutate(year = as.integer(TIME_PERIOD)) %>%
+  group_by(year) %>%
+  summarise(
+    consumption_taxes = OBS_VALUE[na_item == "D21"][1],
+    total_tax_receipts = OBS_VALUE[na_item == "D2_D5_D91"][1],
+    .groups = "drop"
+  ) %>%
+  mutate(
+    consumption_tax_share = consumption_taxes / total_tax_receipts * 100
+  ) %>%
+  filter(!is.na(consumption_tax_share))
+```
+
+## Consumption taxes as a share of total tax revenue
+
+```{r}
+ggplot(
+  consumption_tax_data,
+  aes(x = year, y = consumption_tax_share)
+) +
+  geom_line(linewidth = 1.1, colour = "#087E75") +
+  geom_point(size = 2, colour = "#087E75") +
+  scale_x_continuous(breaks = seq(1995, 2025, by = 5)) +
+  scale_y_continuous(
+    labels = label_number(suffix = "%"),
+    expand = expansion(mult = c(0.05, 0.08))
+  ) +
+  labs(
+    title = "Consumption taxes as a share of total tax revenue in Portugal",
+    subtitle = "1995–2025",
+    x = "Year",
+    y = "Consumption taxes (% of total tax revenue)",
+    caption = "Source: Eurostat, Main national accounts tax aggregates (gov_10a_taxag)."
+  ) +
+  theme_minimal()
+```
+
+The graph shows how the contribution of taxes on products to total tax receipts has changed over time.
+
+
+# General government deficit
+
+## General government deficit, total, as percentage of GDP, over time
+
+The graph shows Portugal's general government net lending/borrowing as a percentage of GDP. Negative values indicate a deficit and positive values indicate a surplus.
+
+```{r}
+deficit_raw <- read_csv("data/deficit.csv", show_col_types = FALSE)
+
+deficit_data <- deficit_raw %>%
+  filter(
+    freq == "A",
+    unit == "PC_GDP",
+    sector == "S13",
+    na_item == "B9"
+  ) %>%
+  mutate(
+    year = as.integer(TIME_PERIOD),
+    value = OBS_VALUE
+  )
+
+portugal_deficit <- deficit_data %>%
+  filter(geo == "PT", !is.na(value))
+
+ggplot(portugal_deficit, aes(x = year, y = value)) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey50") +
+  geom_line(linewidth = 1.1, colour = "#087E75") +
+  geom_point(size = 2, colour = "#087E75") +
+  scale_x_continuous(breaks = seq(1995, 2025, by = 5)) +
+  labs(
+    title = "General government deficit in Portugal",
+    subtitle = "Net lending (+) / net borrowing (-), 1995–2025",
+    x = "Year",
+    y = "Percentage of GDP",
+    caption = "Source: Eurostat, gov_10dd_edpt1."
+  ) +
+  theme_minimal()
+```
+
+## Comparison with selected EU countries
+
+The comparison includes Portugal, Spain, France, Germany, Poland and the EU27 aggregate.
+
+```{r}
+deficit_countries <- c("PT", "ES", "FR", "DE", "PL", "EU27_2020")
+
+deficit_labels <- c(
+  "PT" = "Portugal",
+  "ES" = "Spain",
+  "FR" = "France",
+  "DE" = "Germany",
+  "PL" = "Poland",
+  "EU27_2020" = "EU27"
+)
+
+deficit_comparison <- deficit_data %>%
+  filter(geo %in% deficit_countries, !is.na(value)) %>%
+  mutate(country = recode(geo, !!!deficit_labels))
+
+ggplot(deficit_comparison,
+       aes(x = year, y = value, colour = country, group = country)) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = "grey50") +
+  geom_line(linewidth = 0.9) +
+  labs(
+    title = "General government balance across selected EU countries",
+    subtitle = "Net lending (+) / net borrowing (-), % of GDP",
+    x = "Year",
+    y = "Percentage of GDP",
+    colour = "Country",
+    caption = "Source: Eurostat, gov_10dd_edpt1."
+  ) +
+  theme_minimal()
+```
+
+#  Public health expenditure
+
+## Public health expenditure, at current prices, over time
+
+The graph shows public health expenditure in Portugal at current prices, measured in million euros. The selected financing scheme (`HF1`) includes government schemes and compulsory contributory health care financing schemes.
+
+```{r}
+health_raw <- read_csv("data/health.csv", show_col_types = FALSE)
+
+health_data <- health_raw %>%
+  filter(
+    freq == "A",
+    unit == "MIO_EUR",
+    icha11_hf == "HF1"
+  ) %>%
+  mutate(
+    year = as.integer(TIME_PERIOD),
+    value = OBS_VALUE
+  )
+
+portugal_health <- health_data %>%
+  filter(geo == "PT", !is.na(value))
+
+ggplot(portugal_health, aes(x = year, y = value)) +
+  geom_line(linewidth = 1.1, colour = "#087E75") +
+  geom_point(size = 2, colour = "#087E75") +
+  scale_x_continuous(breaks = seq(2000, 2025, by = 5)) +
+  scale_y_continuous(labels = label_number(big.mark = ",", suffix = " million")) +
+  labs(
+    title = "Public health expenditure in Portugal",
+    subtitle = "Current prices, million euros, 2000–2025",
+    x = "Year",
+    y = "Million euros",
+    caption = "Source: Eurostat, hlth_sha11_hf; financing scheme HF1."
+  ) +
+  theme_minimal()
+```
+
+## Comparison with selected EU countries
+
+Since expenditure in million euros is strongly affected by country size, this graph compares the change in expenditure relative to 2015. Each country's 2015 value is set to 100.
+
+```{r}
+health_countries <- c("PT", "ES", "FR", "DE", "PL", "EU27_2020")
+
+health_labels <- c(
+  "PT" = "Portugal",
+  "ES" = "Spain",
+  "FR" = "France",
+  "DE" = "Germany",
+  "PL" = "Poland",
+  "EU27_2020" = "EU27"
+)
+
+health_comparison <- health_data %>%
+  filter(geo %in% health_countries, !is.na(value)) %>%
+  group_by(geo) %>%
+  mutate(
+    base_2015 = value[year == 2015][1],
+    index_2015 = value / base_2015 * 100
+  ) %>%
+  ungroup() %>%
+  filter(!is.na(index_2015)) %>%
+  mutate(country = recode(geo, !!!health_labels))
+
+ggplot(health_comparison,
+       aes(x = year, y = index_2015, colour = country, group = country)) +
+  geom_hline(yintercept = 100, linetype = "dashed", colour = "grey50") +
+  geom_line(linewidth = 0.9) +
+  labs(
+    title = "Growth in public health expenditure across selected EU countries",
+    subtitle = "Current-price expenditure index, 2015 = 100",
+    x = "Year",
+    y = "Index (2015 = 100)",
+    colour = "Country",
+    caption = "Source: Eurostat, hlth_sha11_hf; financing scheme HF1."
+  ) +
+  theme_minimal()
+```
+
+*For the country comparison, the index is used instead of absolute euro amounts so that changes can be compared across countries of different sizes.*
+
+# Public expenditure on old-age and survivors cash benefits
+
+## Public expenditure on old-age and survivors cash benefits, in percentage of GDP, over time
+
+The graph shows public expenditure on old-age and survivors cash benefits in Portugal as a percentage of GDP. The OECD dataset is filtered to public expenditure (`ES10`) and cash benefits (`C`).
+
+```{r}
+old_age_raw <- read_csv("data/old_age_survivors.csv", show_col_types = FALSE)
+
+old_age_data <- old_age_raw %>%
+  filter(
+    FREQ == "A",
+    MEASURE == "SOCX",
+    UNIT_MEASURE == "PT_B1GQ",
+    EXPEND_SOURCE == "ES10",
+    SPENDING_TYPE == "C",
+    PROGRAMME_TYPE == "TP01",
+    PRICE_BASE == "_Z"
+  ) %>%
+  mutate(
+    year = as.integer(TIME_PERIOD),
+    value = OBS_VALUE
+  )
+
+portugal_old_age <- old_age_data %>%
+  filter(REF_AREA == "PRT", !is.na(value))
+
+ggplot(portugal_old_age, aes(x = year, y = value)) +
+  geom_line(linewidth = 1.1, colour = "#087E75") +
+  geom_point(size = 2, colour = "#087E75") +
+  scale_x_continuous(breaks = seq(2010, 2021, by = 1)) +
+  scale_y_continuous(labels = label_number(suffix = "%")) +
+  labs(
+    title = "Public old-age and survivors cash benefits in Portugal",
+    subtitle = "Percentage of GDP, 2010–2021",
+    x = "Year",
+    y = "Percentage of GDP",
+    caption = "Source: OECD Social Expenditure Database (SOCX), public cash benefits."
+  ) +
+  theme_minimal()
+```
+
+## Comparison with selected EU countries
+
+The comparison includes Portugal, Spain, France, Germany, Italy and Poland. To compare the same period across countries, the graph is restricted to 2010–2021.
+
+```{r}
+old_age_countries <- c("PRT", "ESP", "FRA", "DEU", "ITA", "POL")
+
+old_age_labels <- c(
+  "PRT" = "Portugal",
+  "ESP" = "Spain",
+  "FRA" = "France",
+  "DEU" = "Germany",
+  "ITA" = "Italy",
+  "POL" = "Poland"
+)
+
+old_age_comparison <- old_age_data %>%
+  filter(
+    REF_AREA %in% old_age_countries,
+    year >= 2010,
+    year <= 2021,
+    !is.na(value)
+  ) %>%
+  mutate(country = recode(REF_AREA, !!!old_age_labels))
+
+ggplot(old_age_comparison,
+       aes(x = year, y = value, colour = country, group = country)) +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 1.5) +
+  scale_x_continuous(breaks = 2010:2021) +
+  scale_y_continuous(labels = label_number(suffix = "%")) +
+  labs(
+    title = "Old-age and survivors cash benefits across selected EU countries",
+    subtitle = "Public expenditure as a percentage of GDP, 2010–2021",
+    x = "Year",
+    y = "Percentage of GDP",
+    colour = "Country",
+    caption = "Source: OECD Social Expenditure Database (SOCX)."
+  ) +
+  theme_minimal()
+```
+
+*The Portuguese series in the downloaded OECD file ends in 2021, so the comparison uses the common period 2010–2021.*
+
+# Sources
+
+1. **Military expenditure:** Eurostat, *General government expenditure by function (COFOG)*, dataset `gov_10a_exp`. [Eurostat dataset](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_exp/default/table?lang=en).
+
+2. **Consumption taxes:** Eurostat, *Main national accounts tax aggregates*, dataset `gov_10a_taxag`. [Eurostat dataset](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_taxag/default/table?lang=en).
+
+3. **General government deficit:** Eurostat, *Government deficit/surplus, debt and associated data*, dataset `gov_10dd_edpt1`. [Eurostat dataset](https://ec.europa.eu/eurostat/databrowser/view/gov_10dd_edpt1/default/table?lang=en).
+
+4. **Public health expenditure:** Eurostat, *Health care expenditure by financing scheme*, dataset `hlth_sha11_hf`. [Eurostat dataset](https://ec.europa.eu/eurostat/databrowser/view/hlth_sha11_hf/default/table?lang=en).
+
+5. **Old-age and survivors cash benefits:** OECD, *Social Expenditure Database (SOCX)*, dataset `DSD_SOCX_AGG@DF_PUB_OLD`. [OECD Data Explorer](https://data-explorer.oecd.org/vis?df[ds]=dsDisseminateFinalDMZ&df[id]=DSD_SOCX_AGG%40DF_PUB_OLD&df[ag]=OECD.ELS.SPD&utm_source=chatgpt.com&dq=.A..PT_B1GQ....&pd=2010,&to[TIME_PERIOD]=false).
+
